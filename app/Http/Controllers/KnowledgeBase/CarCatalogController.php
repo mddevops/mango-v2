@@ -4,7 +4,6 @@ namespace App\Http\Controllers\KnowledgeBase;
 
 use App\Http\Controllers\Controller;
 use App\Services\KnowledgeBase\CarCatalog;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use stdClass;
@@ -296,8 +295,19 @@ class CarCatalogController extends Controller
             ->all();
     }
 
+    /**
+     * Public URL of a catalog image. Built from the disk config only: opening the local
+     * disk adapter would touch the filesystem root and fail under open_basedir when
+     * photos live outside the site tree (symlink to another Hestia web).
+     */
     private function imageUrl(?string $path): ?string
     {
-        return $path ? Storage::disk(self::IMAGE_DISK)->url($path) : null;
+        if ($path === null || $path === '') {
+            return null;
+        }
+
+        $base = rtrim((string) config('filesystems.disks.'.self::IMAGE_DISK.'.url'), '/');
+
+        return $base.'/'.ltrim(str_replace('\\', '/', $path), '/');
     }
 }
