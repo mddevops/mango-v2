@@ -9,10 +9,15 @@ class ExampleTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_returns_a_successful_response()
+    public function test_guests_are_sent_to_login()
     {
-        $response = $this->get(route('home'));
+        $this->get(route('home'))->assertRedirect(route('login'));
+    }
 
-        $response->assertOk();
+    public function test_authenticated_users_are_sent_to_the_dashboard()
+    {
+        $this->actingAs(\App\Models\User::factory()->create())
+            ->get(route('home'))
+            ->assertRedirect(route('dashboard'));
     }
 }
