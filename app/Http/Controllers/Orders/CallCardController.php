@@ -12,7 +12,8 @@ class CallCardController extends Controller
 {
     /**
      * The incoming call card for the employee the call is addressed to, while he may open
-     * the call's order. Anyone else gets 404 — whether the call exists is not disclosed.
+     * the call's order (responsible, view_all, or ring-group addressee of an unassigned
+     * in-progress call). Anyone else gets 404 — whether the call exists is not disclosed.
      */
     public function show(Request $request, CallCards $cards, int $call): JsonResponse
     {

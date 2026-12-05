@@ -16,9 +16,11 @@ use Illuminate\Support\Facades\Gate;
  *
  * The card belongs only to the employees Mango addressed the call to — an extension in
  * a leg (`to.extension`), the one that answered — mapped to users in this connection;
- * seeing all orders gives no card. It is shown only while the employee may open the
- * call's order; a call without an order has no card. The state comes from the saved
- * call and legs, so the order of WebSocket messages does not decide it.
+ * seeing all orders gives no card. Ring-group peers see the card while the order is
+ * still unassigned and the call has no summary yet; the first answerer becomes
+ * responsible and the others lose the card. A call without an order has no card. The
+ * state comes from the saved call and legs, so the order of WebSocket messages does
+ * not decide it.
  */
 class CallCards
 {
@@ -57,6 +59,50 @@ class CallCards
             ->unique()
             ->values()
             ->all();
+    }
+
+    /**
+     * Whether this call lets the employee open its order without `orders.view_all`:
+     * he is addressed by extension, the showroom is in his scope, and either he already
+     * answered / was assigned, or the order is still unassigned and Mango has not yet
+     * sent the summary (ringing or talking in a ring group).
+     */
+    public function grantsOrderAccess(Call $call, User $user): bool
+    {
+        if (! $user->active || $call->order_id === null || ! in_array($user->id, $this->targets($call), true)) {
+            return false;
+        }
+
+        $order = Order::query()->find($call->order_id);
+
+        if ($order === null || ! app(AccessScope::class)->canAccessShowroom($user, $order->showroom_id)) {
+            return false;
+        }
+
+        if ($call->answered_by_id === $user->id || $call->assigned_user_id === $user->id) {
+            return true;
+        }
+
+        if ($order->responsible_id !== null && $order->responsible_id !== $user->id) {
+            return false;
+        }
+
+        return $order->responsible_id === null && $call->summary_received_at === null;
+    }
+
+    /**
+     * Whether any call of the order currently grants the employee access as an addressee.
+     */
+    public function grantsOrderAccessForOrder(User $user, Order $order): bool
+    {
+        if (! $user->active) {
+            return false;
+        }
+
+        return Call::query()
+            ->where('order_id', $order->id)
+            ->get()
+            ->contains(fn (Call $call) => $this->grantsOrderAccess($call, $user));
     }
 
     /**

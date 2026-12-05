@@ -244,6 +244,9 @@ location /app/ {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_read_timeout 120s;
     proxy_send_timeout 120s;
+    # Hestia в ssl-шаблоне скрывает заголовок Upgrade у прокси; без этой строки
+    # WebSocket handshake обрывается (в браузере — ошибка соединения к wss://…/app/…).
+    proxy_pass_header Upgrade;
 }
 ```
 
@@ -254,6 +257,18 @@ sudo nginx -t && sudo systemctl reload nginx
 Если в Hestia включён прокси Nginx → Apache, файл добавляется к Nginx (как выше), Apache не меняется.
 HTTPS: сертификат Let's Encrypt в Hestia для домена, принудительный редирект на HTTPS. Разрешённые Origin
 WebSocket задаются `REVERB_ALLOWED_ORIGINS` (только домен CRM).
+
+**Если WSS падает на handshake в Hestia:** в шаблоне SSL часто стоит `proxy_hide_header Upgrade;`, из‑за
+чего браузер не получает `Upgrade` в ответе `101`. Откройте include и в конец `location /app/` добавьте
+`proxy_pass_header Upgrade;`, затем перезагрузите Nginx:
+
+```bash
+sudo nano /home/crmuser/conf/web/crm.example.ru/nginx.ssl.conf_reverb
+# в конец location /app/ добавить: proxy_pass_header Upgrade;
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+На текущем сервере путь: `/home/user/conf/web/crm.dealershtab.ru/nginx.ssl.conf_reverb`.
 
 ## 7. Реальное время: что получает сотрудник
 

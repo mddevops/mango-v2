@@ -253,14 +253,14 @@ class RealtimeSignalsTest extends TestCase
         $this->extension($connection, '124', $other);
         $this->extension($connection, '125', $manager);
 
-        // A new unassigned order: the operator may not open it until he answers and
-        // becomes responsible, so before the answer he is told only to close the card.
+        // A new unassigned order: the addressed operator sees the card while it rings,
+        // then talking/ended after he answers and becomes responsible.
         foreach ($this->routedCall('entry-1') as $event) {
             $this->mangoEvent($connection, 'call', $event)->assertOk();
         }
 
         $call = Call::query()->where('entry_id', 'entry-1')->sole();
-        $this->assertSame([[$operator->id, 'revoked'], [$operator->id, 'talking'], [$operator->id, 'ended']], $this->cards());
+        $this->assertSame([[$operator->id, 'ringing'], [$operator->id, 'talking'], [$operator->id, 'ended']], $this->cards());
         $this->assertSame(['type', 'id', 'call_id', 'state', 'version'], array_keys($this->delivered[array_key_last($this->delivered)]['payload']));
         $this->assertNotContains($this->admin->id, array_column($this->cards(), 0));
         $this->assertNotContains($senior->id, array_column($this->cards(), 0));
@@ -278,14 +278,15 @@ class RealtimeSignalsTest extends TestCase
         $this->assertSame([[$manager->id, 'ringing'], [$manager->id, 'talking'], [$manager->id, 'ended']], $this->cards());
         $this->assertSame($operator->id, Order::query()->findOrFail($call->order_id)->responsible_id);
 
-        // An employee who may not open the order gets no card data.
+        // A new missed call to another extension (other client → new unassigned order):
+        // the addressed operator sees the card without view_all while there is no summary.
         $this->delivered = [];
 
-        foreach ($this->routedCall('entry-3', '124', 600, false) as $event) {
+        foreach ($this->routedCall('entry-3', '124', 600, false, '79001112233') as $event) {
             $this->mangoEvent($connection, 'call', $event)->assertOk();
         }
 
-        $this->assertSame([[$other->id, 'revoked'], [$other->id, 'revoked']], $this->cards());
+        $this->assertSame([[$other->id, 'ringing'], [$other->id, 'missed']], $this->cards());
     }
 
     public function test_every_new_call_of_an_existing_order_gets_its_own_card_and_a_repeated_event_updates_it(): void
@@ -309,7 +310,7 @@ class RealtimeSignalsTest extends TestCase
 
         $byCall = collect($this->delivered)->where('type', 'call.card')->groupBy(fn (array $card) => $card['payload']['call_id']);
         $this->assertSame($calls->pluck('id')->all(), $byCall->keys()->all());
-        $this->assertSame(['revoked', 'talking', 'ended'], $byCall[$calls[0]->id]->pluck('payload.state')->all());
+        $this->assertSame(['ringing', 'talking', 'ended'], $byCall[$calls[0]->id]->pluck('payload.state')->all());
         $this->assertSame(['ringing', 'talking', 'ended'], $byCall[$calls[1]->id]->pluck('payload.state')->all());
         $this->assertSame(['ringing', 'talking', 'ended'], $byCall[$calls[2]->id]->pluck('payload.state')->all());
 
@@ -376,12 +377,13 @@ class RealtimeSignalsTest extends TestCase
                 'url' => "/orders/{$order->id}",
             ]);
 
-        // Seeing all orders gives no card; nor does an extension of a foreign showroom
-        // or of an operator who may not open the order.
-        foreach (['entry-2' => '124', 'entry-3' => '126'] as $entry => $extension) {
-            foreach ($this->routedCall($entry, $extension, 300, false) as $event) {
-                $this->mangoEvent($connection, 'call', $event)->assertOk();
-            }
+        // Seeing all orders gives no card; an extension of a foreign showroom neither.
+        // An addressed peer of a new unassigned missed call may open the card without view_all.
+        foreach ($this->routedCall('entry-2', '124', 300, false, '79001112233') as $event) {
+            $this->mangoEvent($connection, 'call', $event)->assertOk();
+        }
+        foreach ($this->routedCall('entry-3', '126', 300, false, '79001112234') as $event) {
+            $this->mangoEvent($connection, 'call', $event)->assertOk();
         }
 
         $this->actingAs($senior)->getJson("/calls/{$call->id}/card")->assertNotFound();
@@ -389,8 +391,66 @@ class RealtimeSignalsTest extends TestCase
         $foreignCall = Call::query()->where('entry_id', 'entry-3')->sole();
         $this->actingAs($stranger)->getJson("/calls/{$foreignCall->id}/card")->assertNotFound();
         $otherCall = Call::query()->where('entry_id', 'entry-2')->sole();
+        $this->actingAs($other)->getJson("/calls/{$otherCall->id}/card")
+            ->assertOk()
+            ->assertJsonPath('state', 'missed')
+            ->assertJsonPath('order_id', $otherCall->order_id);
+        $this->mangoEvent($connection, 'summary', [...$this->summary('entry-2', null, 300), 'from' => ['number' => '79001112233']])->assertOk();
         $this->actingAs($other)->getJson("/calls/{$otherCall->id}/card")->assertNotFound();
         $this->actingAs($operator)->getJson('/calls/999999/card')->assertNotFound();
+    }
+
+    public function test_ring_group_peers_see_the_card_and_the_first_answerer_keeps_the_order(): void
+    {
+        $this->captureSignals();
+        $this->travelTo(CarbonImmutable::parse('2026-10-19 12:05', 'Europe/Moscow'));
+        $connection = $this->mangoConnection($this->showroom);
+        $this->bindLine($connection, $this->makeSource($this->showroom), self::LINE);
+        $first = $this->mangoEmployee('Оператор 101', [$this->showroom]);
+        $second = $this->mangoEmployee('Оператор 102', [$this->showroom]);
+        $this->extension($connection, '101', $first);
+        $this->extension($connection, '102', $second);
+
+        $client = ['number' => self::CLIENT];
+        $line = ['number' => self::LINE, 'line_number' => self::LINE];
+        $from = ['number' => self::CLIENT, 'taken_from_call_id' => 'ring:ivr'];
+
+        foreach ([
+            $this->leg('ring', 'ring:ivr', 1, 'Appeared', $this->at(0), $client, $line, ['location' => 'ivr']),
+            $this->leg('ring', 'ring:ivr', 2, 'Disconnected', $this->at(2), $client, $line, ['location' => 'ivr', 'disconnect_reason' => 1100]),
+            $this->leg('ring', 'ring:101', 1, 'Appeared', $this->at(3), $from, ['extension' => '101', 'number' => 'sip:a@mangosip.ru', 'line_number' => self::LINE]),
+            $this->leg('ring', 'ring:102', 1, 'Appeared', $this->at(3), $from, ['extension' => '102', 'number' => 'sip:b@mangosip.ru', 'line_number' => self::LINE]),
+        ] as $event) {
+            $this->mangoEvent($connection, 'call', $event)->assertOk();
+        }
+
+        $call = Call::query()->where('entry_id', 'ring')->sole();
+        $orderId = $call->order_id;
+        $this->assertNotNull($orderId);
+        $this->assertNull(Order::query()->findOrFail($orderId)->responsible_id);
+
+        $this->actingAs($first)->getJson("/calls/{$call->id}/card")->assertOk()->assertJsonPath('state', 'ringing');
+        $this->actingAs($second)->getJson("/calls/{$call->id}/card")->assertOk()->assertJsonPath('state', 'ringing');
+        $this->actingAs($first)->get(route('orders.show', $orderId))->assertOk();
+        $this->actingAs($second)->get(route('orders.show', $orderId))->assertOk();
+
+        $this->delivered = [];
+        $this->mangoEvent($connection, 'call', $this->leg(
+            'ring',
+            'ring:101',
+            2,
+            'Connected',
+            $this->at(12),
+            $from,
+            ['extension' => '101', 'number' => 'sip:a@mangosip.ru', 'line_number' => self::LINE],
+        ))->assertOk();
+
+        $this->assertSame($first->id, Order::query()->findOrFail($orderId)->responsible_id);
+        $this->actingAs($first)->getJson("/calls/{$call->id}/card")->assertOk()->assertJsonPath('state', 'talking');
+        $this->actingAs($second)->getJson("/calls/{$call->id}/card")->assertNotFound();
+        $this->actingAs($second)->get(route('orders.show', $orderId))->assertNotFound();
+        $this->assertContains([$first->id, 'talking'], $this->cards());
+        $this->assertContains([$second->id, 'revoked'], $this->cards());
     }
 
     public function test_the_browser_is_authorized_only_for_its_own_channel(): void

@@ -11,7 +11,9 @@ use App\Models\Source;
 use App\Models\User;
 use App\Support\PermissionCatalog;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Data scope of an employee. A permission says which action is allowed; the scope says
@@ -96,8 +98,10 @@ class AccessScope
 
     /**
      * Orders of accessible showrooms; without `orders.view_all` only those where the
-     * employee is responsible. The permission widens visibility inside the showroom
-     * scope, it never adds showrooms. Unassigned orders need `orders.view_all`.
+     * employee is responsible, plus unassigned orders of an in-progress inbound call
+     * Mango addressed to his mapped extension (ring group). The permission widens
+     * visibility inside the showroom scope, it never adds showrooms. Other unassigned
+     * orders still need `orders.view_all`.
      *
      * @param  Builder<Order>  $query
      * @return Builder<Order>
@@ -108,13 +112,54 @@ class AccessScope
 
         return $query
             ->when($ids !== null, fn (Builder $scoped) => $scoped->whereIn('orders.showroom_id', $ids))
-            ->when(! $user->can(PermissionCatalog::ORDERS_VIEW_ALL), fn (Builder $scoped) => $scoped->where('orders.responsible_id', $user->id));
+            ->when(! $user->can(PermissionCatalog::ORDERS_VIEW_ALL), fn (Builder $scoped) => $scoped->where(function (Builder $visible) use ($user) {
+                $visible->where('orders.responsible_id', $user->id)
+                    ->orWhere(fn (Builder $ringing) => $ringing
+                        ->whereNull('orders.responsible_id')
+                        ->whereHas('calls', fn (Builder $call) => $this->addressedInProgressCall($call, $user)));
+            }));
     }
 
     public function canSeeOrder(User $user, Order $order): bool
     {
-        return $this->canAccessShowroom($user, $order->showroom_id)
-            && ($order->responsible_id === $user->id || $user->can(PermissionCatalog::ORDERS_VIEW_ALL));
+        if (! $this->canAccessShowroom($user, $order->showroom_id)) {
+            return false;
+        }
+
+        if ($order->responsible_id === $user->id || $user->can(PermissionCatalog::ORDERS_VIEW_ALL)) {
+            return true;
+        }
+
+        return app(CallCards::class)->grantsOrderAccessForOrder($user, $order);
+    }
+
+    /**
+     * In-progress call (no Mango summary yet) addressed to the employee's mapped
+     * extension or already answered/assigned to him.
+     *
+     * @param  Builder<\App\Models\Call>  $call
+     * @return Builder<\App\Models\Call>
+     */
+    private function addressedInProgressCall(Builder $call, User $user): Builder
+    {
+        return $call->whereNull('calls.summary_received_at')
+            ->where(function (Builder $addressed) use ($user) {
+                $addressed->where('calls.answered_by_id', $user->id)
+                    ->orWhere('calls.assigned_user_id', $user->id)
+                    ->orWhereExists(function (QueryBuilder $sub) use ($user) {
+                        $sub->select(DB::raw(1))
+                            ->from('call_legs')
+                            ->join('telephony_extensions as te', function ($join) {
+                                $join->on('te.integration_connection_id', '=', 'calls.integration_connection_id')
+                                    ->where(function ($match) {
+                                        $match->whereColumn('te.extension', 'call_legs.to_extension')
+                                            ->orWhereColumn('te.extension', 'call_legs.answered_extension');
+                                    });
+                            })
+                            ->whereColumn('call_legs.call_id', 'calls.id')
+                            ->where('te.user_id', $user->id);
+                    });
+            });
     }
 
     /**
