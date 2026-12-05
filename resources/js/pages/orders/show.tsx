@@ -43,7 +43,6 @@ import {
     AlertTitle,
 } from '@/components/reui/alert';
 import { Badge } from '@/components/reui/badge';
-import { Frame, FramePanel } from '@/components/reui/frame';
 import { Button } from '@/components/ui/button';
 import {
     Collapsible,
@@ -434,8 +433,8 @@ function OrderEditForm({
         >
             <FormAlert conflict={errors.lock_version} failure={failure} />
 
-            <Frame className="[--frame-radius:var(--radius-xl)]">
-                <FramePanel className="flex flex-col gap-4">
+            <FormSection title="Клиент">
+                <div className="flex flex-col gap-3">
                     <OrderPhonesField
                         phones={form.data.phones}
                         maxExtra={options.maxExtraPhones}
@@ -443,7 +442,7 @@ function OrderEditForm({
                         onChange={(phones) => form.setData('phones', phones)}
                         beside={
                             <FormField
-                                label="Имя клиента"
+                                label="Имя"
                                 error={errors.contact_name}
                             >
                                 <Input
@@ -461,42 +460,111 @@ function OrderEditForm({
                             </FormField>
                         }
                     />
+                </div>
+            </FormSection>
 
-                    <div className="grid gap-4 md:grid-cols-3">
-                        <FormField label="Источник">
-                            <Input
-                                id="order-source"
-                                value={order.source.name}
-                                disabled
-                                readOnly
-                            />
-                        </FormField>
+            <FormSection title="Работа с заявкой">
+                <div className="grid gap-3 sm:grid-cols-2">
+                    <FormField
+                        label="Тип заявки"
+                        error={errors.contact_channel_id}
+                    >
+                        <Select
+                            value={form.data.contact_channel_id}
+                            onValueChange={(value) =>
+                                form.setData('contact_channel_id', value)
+                            }
+                        >
+                            <SelectTrigger
+                                id="order-channel"
+                                className="w-full"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent position="popper">
+                                <SelectGroup>
+                                    {options.channels.map((channel) => (
+                                        <SelectItem
+                                            key={channel.id}
+                                            value={String(channel.id)}
+                                        >
+                                            {inactive(
+                                                channel.name,
+                                                channel.active,
+                                            )}
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
+                    </FormField>
+
+                    <FormField label="Статус" error={errors.order_status_id}>
+                        <Select
+                            value={form.data.order_status_id}
+                            onValueChange={(value) =>
+                                form.setData('order_status_id', value)
+                            }
+                        >
+                            <SelectTrigger
+                                id="order-status"
+                                className="w-full justify-between"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent
+                                position="popper"
+                                className="min-w-48"
+                            >
+                                <SelectGroup>
+                                    {options.statuses.map((item) => (
+                                        <SelectItem
+                                            key={item.id}
+                                            value={String(item.id)}
+                                        >
+                                            <OrderStatusDot color={item.color}>
+                                                {inactive(
+                                                    item.name,
+                                                    item.active,
+                                                )}
+                                            </OrderStatusDot>
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
+                    </FormField>
+
+                    {canAssign && options.responsibles ? (
                         <FormField
-                            label="Тип заявки"
-                            error={errors.contact_channel_id}
+                            label="Ответственный"
+                            error={errors.responsible_id}
                         >
                             <Select
-                                value={form.data.contact_channel_id}
+                                value={form.data.responsible_id}
                                 onValueChange={(value) =>
-                                    form.setData('contact_channel_id', value)
+                                    form.setData('responsible_id', value)
                                 }
                             >
                                 <SelectTrigger
-                                    id="order-channel"
+                                    id="order-responsible"
                                     className="w-full"
                                 >
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent position="popper">
                                     <SelectGroup>
-                                        {options.channels.map((channel) => (
+                                        <SelectItem value={NONE}>
+                                            Не назначен
+                                        </SelectItem>
+                                        {options.responsibles.map((user) => (
                                             <SelectItem
-                                                key={channel.id}
-                                                value={String(channel.id)}
+                                                key={user.id}
+                                                value={String(user.id)}
                                             >
                                                 {inactive(
-                                                    channel.name,
-                                                    channel.active,
+                                                    user.name,
+                                                    user.active,
                                                 )}
                                             </SelectItem>
                                         ))}
@@ -504,25 +572,103 @@ function OrderEditForm({
                                 </SelectContent>
                             </Select>
                         </FormField>
+                    ) : (
+                        <Fact label="Ответственный">
+                            {order.responsible
+                                ? inactive(
+                                      order.responsible.name,
+                                      order.responsible.active,
+                                  )
+                                : 'не назначен'}
+                        </Fact>
+                    )}
+
+                    {showCallback && (
                         <FormField
-                            label="Способ оплаты"
-                            error={errors.payment_method_id}
+                            label={
+                                <>
+                                    Перезвонить
+                                    {status?.requires_callback_at && (
+                                        <span className="text-destructive">
+                                            *
+                                        </span>
+                                    )}
+                                </>
+                            }
+                            error={errors.callback_at}
+                        >
+                            <DateTimePicker
+                                id="order-callback-at"
+                                value={form.data.callback_at}
+                                onChange={(value) =>
+                                    form.setData('callback_at', value)
+                                }
+                                aria-invalid={
+                                    errors.callback_at ? true : undefined
+                                }
+                            />
+                        </FormField>
+                    )}
+
+                    {showArrival && (
+                        <FormField
+                            label={
+                                <>
+                                    Дата приезда
+                                    {status?.requires_arrival_at && (
+                                        <span className="text-destructive">
+                                            *
+                                        </span>
+                                    )}
+                                </>
+                            }
+                            error={errors.arrival_at}
+                        >
+                            <DateTimePicker
+                                id="order-arrival-at"
+                                value={form.data.arrival_at}
+                                onChange={(value) =>
+                                    form.setData('arrival_at', value)
+                                }
+                                aria-invalid={
+                                    errors.arrival_at ? true : undefined
+                                }
+                            />
+                        </FormField>
+                    )}
+
+                    {showVisitResult && (
+                        <FormField
+                            label={
+                                <>
+                                    Итог визита
+                                    {status?.requires_visit_result && (
+                                        <span className="text-destructive">
+                                            *
+                                        </span>
+                                    )}
+                                </>
+                            }
+                            error={errors.visit_result_id}
                         >
                             <Select
-                                value={form.data.payment_method_id}
+                                value={form.data.visit_result_id}
                                 onValueChange={(value) =>
-                                    form.setData('payment_method_id', value)
+                                    form.setData('visit_result_id', value)
                                 }
                             >
                                 <SelectTrigger
-                                    id="order-payment-method"
+                                    id="order-visit-result"
                                     className="w-full"
+                                    aria-required={
+                                        status?.requires_visit_result
+                                    }
                                 >
-                                    <SelectValue placeholder="Не выбран" />
+                                    <SelectValue placeholder="Выберите итог визита" />
                                 </SelectTrigger>
                                 <SelectContent position="popper">
                                     <SelectGroup>
-                                        {options.paymentMethods.map((item) => (
+                                        {options.visitResults.map((item) => (
                                             <SelectItem
                                                 key={item.id}
                                                 value={String(item.id)}
@@ -537,265 +683,74 @@ function OrderEditForm({
                                 </SelectContent>
                             </Select>
                         </FormField>
-                    </div>
+                    )}
 
-                    <div className="grid gap-4 md:grid-cols-2">
-                        <FormField
-                            label="Статус"
-                            error={errors.order_status_id}
-                        >
-                            <Select
-                                value={form.data.order_status_id}
-                                onValueChange={(value) =>
-                                    form.setData('order_status_id', value)
-                                }
+                    {reasonType && (
+                        <>
+                            <FormField
+                                label={options.reasonTitles[reasonType]}
+                                error={errors.reason_id}
                             >
-                                <SelectTrigger
-                                    id="order-status"
-                                    className="w-full justify-between"
+                                <Select
+                                    value={form.data.reason_id}
+                                    onValueChange={(value) =>
+                                        form.setData('reason_id', value)
+                                    }
                                 >
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent
-                                    position="popper"
-                                    className="min-w-48"
-                                >
-                                    <SelectGroup>
-                                        {options.statuses.map((item) => (
-                                            <SelectItem
-                                                key={item.id}
-                                                value={String(item.id)}
-                                            >
-                                                <OrderStatusDot
-                                                    color={item.color}
+                                    <SelectTrigger
+                                        id="order-reason"
+                                        className="w-full"
+                                        aria-required
+                                    >
+                                        <SelectValue placeholder="Выберите причину" />
+                                    </SelectTrigger>
+                                    <SelectContent position="popper">
+                                        <SelectGroup>
+                                            {reasons.map((item) => (
+                                                <SelectItem
+                                                    key={item.id}
+                                                    value={String(item.id)}
                                                 >
                                                     {inactive(
                                                         item.name,
                                                         item.active,
                                                     )}
-                                                </OrderStatusDot>
-                                            </SelectItem>
-                                        ))}
-                                    </SelectGroup>
-                                </SelectContent>
-                            </Select>
-                        </FormField>
-
-                        {canAssign && options.responsibles ? (
-                            <FormField
-                                label="Ответственный"
-                                error={errors.responsible_id}
-                            >
-                                <Select
-                                    value={form.data.responsible_id}
-                                    onValueChange={(value) =>
-                                        form.setData('responsible_id', value)
-                                    }
-                                >
-                                    <SelectTrigger
-                                        id="order-responsible"
-                                        className="w-full"
-                                    >
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent position="popper">
-                                        <SelectGroup>
-                                            <SelectItem value={NONE}>
-                                                Не назначен
-                                            </SelectItem>
-                                            {options.responsibles.map(
-                                                (user) => (
-                                                    <SelectItem
-                                                        key={user.id}
-                                                        value={String(user.id)}
-                                                    >
-                                                        {inactive(
-                                                            user.name,
-                                                            user.active,
-                                                        )}
-                                                    </SelectItem>
-                                                ),
-                                            )}
+                                                </SelectItem>
+                                            ))}
                                         </SelectGroup>
                                     </SelectContent>
                                 </Select>
                             </FormField>
-                        ) : (
-                            <Fact label="Ответственный">
-                                {order.responsible
-                                    ? inactive(
-                                          order.responsible.name,
-                                          order.responsible.active,
-                                      )
-                                    : 'не назначен'}
-                            </Fact>
-                        )}
-
-                        {showCallback && (
                             <FormField
-                                label={
-                                    <>
-                                        Перезвонить
-                                        {status?.requires_callback_at && (
-                                            <span className="text-destructive">
-                                                *
-                                            </span>
-                                        )}
-                                    </>
-                                }
-                                error={errors.callback_at}
+                                label="Пояснение к причине"
+                                error={errors.reason_comment}
+                                className="sm:col-span-2"
                             >
-                                <DateTimePicker
-                                    id="order-callback-at"
-                                    value={form.data.callback_at}
-                                    onChange={(value) =>
-                                        form.setData('callback_at', value)
+                                <Textarea
+                                    id="order-reason-comment"
+                                    value={form.data.reason_comment}
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'reason_comment',
+                                            event.target.value,
+                                        )
                                     }
-                                    aria-invalid={
-                                        errors.callback_at ? true : undefined
-                                    }
+                                    required={reason?.comment_required}
+                                    maxLength={2000}
+                                    rows={2}
                                 />
                             </FormField>
-                        )}
+                        </>
+                    )}
+                </div>
+            </FormSection>
 
-                        {showArrival && (
-                            <FormField
-                                label={
-                                    <>
-                                        Дата приезда
-                                        {status?.requires_arrival_at && (
-                                            <span className="text-destructive">
-                                                *
-                                            </span>
-                                        )}
-                                    </>
-                                }
-                                error={errors.arrival_at}
-                            >
-                                <DateTimePicker
-                                    id="order-arrival-at"
-                                    value={form.data.arrival_at}
-                                    onChange={(value) =>
-                                        form.setData('arrival_at', value)
-                                    }
-                                    aria-invalid={
-                                        errors.arrival_at ? true : undefined
-                                    }
-                                />
-                            </FormField>
-                        )}
-
-                        {showVisitResult && (
-                            <FormField
-                                label={
-                                    <>
-                                        Итог визита
-                                        {status?.requires_visit_result && (
-                                            <span className="text-destructive">
-                                                *
-                                            </span>
-                                        )}
-                                    </>
-                                }
-                                error={errors.visit_result_id}
-                            >
-                                <Select
-                                    value={form.data.visit_result_id}
-                                    onValueChange={(value) =>
-                                        form.setData('visit_result_id', value)
-                                    }
-                                >
-                                    <SelectTrigger
-                                        id="order-visit-result"
-                                        className="w-full"
-                                        aria-required={
-                                            status?.requires_visit_result
-                                        }
-                                    >
-                                        <SelectValue placeholder="Выберите итог визита" />
-                                    </SelectTrigger>
-                                    <SelectContent position="popper">
-                                        <SelectGroup>
-                                            {options.visitResults.map(
-                                                (item) => (
-                                                    <SelectItem
-                                                        key={item.id}
-                                                        value={String(item.id)}
-                                                    >
-                                                        {inactive(
-                                                            item.name,
-                                                            item.active,
-                                                        )}
-                                                    </SelectItem>
-                                                ),
-                                            )}
-                                        </SelectGroup>
-                                    </SelectContent>
-                                </Select>
-                            </FormField>
-                        )}
-
-                        {reasonType && (
-                            <>
-                                <FormField
-                                    label={options.reasonTitles[reasonType]}
-                                    error={errors.reason_id}
-                                >
-                                    <Select
-                                        value={form.data.reason_id}
-                                        onValueChange={(value) =>
-                                            form.setData('reason_id', value)
-                                        }
-                                    >
-                                        <SelectTrigger
-                                            id="order-reason"
-                                            className="w-full"
-                                            aria-required
-                                        >
-                                            <SelectValue placeholder="Выберите причину" />
-                                        </SelectTrigger>
-                                        <SelectContent position="popper">
-                                            <SelectGroup>
-                                                {reasons.map((item) => (
-                                                    <SelectItem
-                                                        key={item.id}
-                                                        value={String(item.id)}
-                                                    >
-                                                        {inactive(
-                                                            item.name,
-                                                            item.active,
-                                                        )}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectGroup>
-                                        </SelectContent>
-                                    </Select>
-                                </FormField>
-                                <FormField
-                                    label="Пояснение к причине"
-                                    error={errors.reason_comment}
-                                >
-                                    <Textarea
-                                        id="order-reason-comment"
-                                        value={form.data.reason_comment}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'reason_comment',
-                                                event.target.value,
-                                            )
-                                        }
-                                        required={reason?.comment_required}
-                                        maxLength={2000}
-                                        rows={2}
-                                    />
-                                </FormField>
-                            </>
-                        )}
-                    </div>
-
+            <FormSection title="Интерес к автомобилю">
+                <div className="grid gap-3 sm:grid-cols-2">
                     <FormField
                         label="Интерес к автомобилю"
                         error={errors.car_interest}
+                        className="sm:col-span-2"
                     >
                         <Textarea
                             id="order-car-interest"
@@ -807,53 +762,98 @@ function OrderEditForm({
                             rows={3}
                         />
                     </FormField>
-                </FramePanel>
-            </Frame>
+                    <FormField
+                        label="Способ оплаты"
+                        error={errors.payment_method_id}
+                    >
+                        <Select
+                            value={form.data.payment_method_id}
+                            onValueChange={(value) =>
+                                form.setData('payment_method_id', value)
+                            }
+                        >
+                            <SelectTrigger
+                                id="order-payment-method"
+                                className="w-full"
+                            >
+                                <SelectValue placeholder="Не выбран" />
+                            </SelectTrigger>
+                            <SelectContent position="popper">
+                                <SelectGroup>
+                                    {options.paymentMethods.map((item) => (
+                                        <SelectItem
+                                            key={item.id}
+                                            value={String(item.id)}
+                                        >
+                                            {inactive(item.name, item.active)}
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
+                    </FormField>
+                </div>
+            </FormSection>
         </form>
     );
 }
 
 function OrderReadOnly({ order }: { order: OrderCard }) {
     return (
-        <FormSection title="Контакт и обработка">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <Fact label="Имя">{order.contact_name ?? '—'}</Fact>
-                <Fact label="Телефоны">
-                    {order.phones
-                        .map((phone) =>
-                            phone.name
-                                ? `${phone.formatted} (${phone.name})`
-                                : phone.formatted,
-                        )
-                        .join(', ')}
-                </Fact>
-                <Fact label="Тип заявки">{order.channel.name}</Fact>
-                <Fact label="Способ оплаты">
-                    {order.payment_method?.name ?? '—'}
-                </Fact>
-                <Fact label="Ответственный">
-                    {order.responsible?.name ?? 'не назначен'}
-                </Fact>
-                <Fact label="Перезвонить">
-                    {formatLocal(order.callback_at)}
-                </Fact>
-                <Fact label="Дата приезда">
-                    {formatLocal(order.arrival_at)}
-                </Fact>
-                {order.visit_result && (
-                    <Fact label="Итог визита">{order.visit_result.name}</Fact>
-                )}
-                {order.reason && (
-                    <Fact label="Причина">
-                        {order.reason.name}
-                        {order.reason_comment && ` — ${order.reason_comment}`}
+        <div className="flex flex-col gap-4">
+            <FormSection title="Клиент">
+                <div className="grid gap-3 sm:grid-cols-2">
+                    <Fact label="Имя">{order.contact_name ?? '—'}</Fact>
+                    <Fact label="Телефоны">
+                        {order.phones
+                            .map((phone) =>
+                                phone.name
+                                    ? `${phone.formatted} (${phone.name})`
+                                    : phone.formatted,
+                            )
+                            .join(', ')}
                     </Fact>
-                )}
-                <Fact label="Интерес к автомобилю">
-                    {order.car_interest ?? '—'}
-                </Fact>
-            </div>
-        </FormSection>
+                </div>
+            </FormSection>
+
+            <FormSection title="Работа с заявкой">
+                <div className="grid gap-3 sm:grid-cols-2">
+                    <Fact label="Тип заявки">{order.channel.name}</Fact>
+                    <Fact label="Ответственный">
+                        {order.responsible?.name ?? 'не назначен'}
+                    </Fact>
+                    <Fact label="Перезвонить">
+                        {formatLocal(order.callback_at)}
+                    </Fact>
+                    <Fact label="Дата приезда">
+                        {formatLocal(order.arrival_at)}
+                    </Fact>
+                    {order.visit_result && (
+                        <Fact label="Итог визита">
+                            {order.visit_result.name}
+                        </Fact>
+                    )}
+                    {order.reason && (
+                        <Fact label="Причина">
+                            {order.reason.name}
+                            {order.reason_comment &&
+                                ` — ${order.reason_comment}`}
+                        </Fact>
+                    )}
+                </div>
+            </FormSection>
+
+            <FormSection title="Интерес к автомобилю">
+                <div className="grid gap-3 sm:grid-cols-2">
+                    <Fact label="Интерес к автомобилю">
+                        {order.car_interest ?? '—'}
+                    </Fact>
+                    <Fact label="Способ оплаты">
+                        {order.payment_method?.name ?? '—'}
+                    </Fact>
+                </div>
+            </FormSection>
+        </div>
     );
 }
 
@@ -1423,284 +1423,295 @@ export default function OrderShow({
                     scroll-region=""
                     className="flex min-h-0 flex-1 scroll-fade-y flex-col overflow-y-auto"
                 >
-                    <div className="grid flex-1 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
-                        <div className="flex min-w-0 flex-col gap-4 p-4">
-                            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                                <div className="flex min-w-0 flex-col gap-0.5">
-                                    <h1 className="text-2xl leading-tight font-semibold tracking-tight">
-                                        {title}
-                                    </h1>
-                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                                        <span className="flex min-w-0 items-center gap-1.5">
-                                            <ReferenceIcon
-                                                name={order.source_icon}
-                                                color={order.source_icon_color}
-                                                className="size-5 rounded-md [&_svg]:size-3"
-                                            />
-                                            <span className="truncate">
-                                                {order.source.name}
-                                            </span>
-                                        </span>
-                                        <span className="flex items-center gap-1.5 tabular-nums">
-                                            <Clock className="size-3.5" />
-                                            {formatMoment(order.received_at)}
-                                        </span>
-                                    </div>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    {can.take && (
-                                        <TakeButton
-                                            orderId={order.id}
-                                            only={SAVED_PROPS}
+                    <div className="flex flex-col gap-4 p-4">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                                <h1 className="text-2xl leading-tight font-semibold tracking-tight">
+                                    {title}
+                                </h1>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                                    <span className="flex min-w-0 items-center gap-1.5">
+                                        <ReferenceIcon
+                                            name={order.source_icon}
+                                            color={order.source_icon_color}
+                                            className="size-5 rounded-md [&_svg]:size-3"
                                         />
-                                    )}
-                                    {mainPhone && (
-                                        <>
-                                            <Tooltip>
-                                                <TooltipTrigger asChild>
-                                                    <Button
-                                                        variant="outline"
-                                                        size="icon"
-                                                        asChild
-                                                    >
-                                                        <a
-                                                            href={`sms:+${mainPhone}`}
-                                                            aria-label="Написать СМС"
-                                                        >
-                                                            <MessageSquareText />
-                                                        </a>
-                                                    </Button>
-                                                </TooltipTrigger>
-                                                <TooltipContent>
-                                                    Написать СМС
-                                                </TooltipContent>
-                                            </Tooltip>
-                                            <Button
-                                                className="bg-success text-white hover:bg-success/90"
-                                                asChild
-                                            >
-                                                <a href={`tel:+${mainPhone}`}>
-                                                    <Phone data-icon="inline-start" />
-                                                    Позвонить
-                                                </a>
-                                            </Button>
-                                        </>
-                                    )}
+                                        <span className="truncate">
+                                            {order.source.name}
+                                        </span>
+                                    </span>
+                                    <span className="flex items-center gap-1.5 tabular-nums">
+                                        <Clock className="size-3.5" />
+                                        {formatMoment(order.received_at)}
+                                    </span>
                                 </div>
                             </div>
-
-                            {(order.transfer_out || order.transfer_in) && (
-                                <FormSection title="Передача между салонами">
-                                    <div className="flex flex-col gap-4">
-                                        {order.transfer_in && (
-                                            <TransferFact
-                                                label="Получено из салона"
-                                                transfer={order.transfer_in}
-                                            />
-                                        )}
-                                        {order.transfer_out && (
-                                            <TransferFact
-                                                label="Передано в салон"
-                                                transfer={order.transfer_out}
-                                            />
-                                        )}
-                                    </div>
-                                </FormSection>
-                            )}
-
-                            <MissedCallsSection
-                                orderId={order.id}
-                                calls={missedCalls}
-                                canHandle={can.update}
-                            />
-
-                            {order.site_request && (
-                                <SiteRequestSection
-                                    request={order.site_request}
-                                />
-                            )}
-
-                            {outdated && (
-                                <Alert variant="warning">
-                                    <TriangleAlert />
-                                    <AlertTitle>
-                                        Данные изменились, обновите карточку
-                                    </AlertTitle>
-                                    <AlertDescription>
-                                        Заявку изменили, пока вы её
-                                        редактировали. Несохранённые правки при
-                                        обновлении будут потеряны.
-                                    </AlertDescription>
-                                    <AlertAction>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {can.take && (
+                                    <TakeButton
+                                        orderId={order.id}
+                                        only={SAVED_PROPS}
+                                    />
+                                )}
+                                {mainPhone && (
+                                    <>
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <Button
+                                                    variant="outline"
+                                                    size="icon"
+                                                    asChild
+                                                >
+                                                    <a
+                                                        href={`sms:+${mainPhone}`}
+                                                        aria-label="Написать СМС"
+                                                    >
+                                                        <MessageSquareText />
+                                                    </a>
+                                                </Button>
+                                            </TooltipTrigger>
+                                            <TooltipContent>
+                                                Написать СМС
+                                            </TooltipContent>
+                                        </Tooltip>
                                         <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() =>
-                                                router.reload({
-                                                    only: SAVED_PROPS,
-                                                })
-                                            }
+                                            className="bg-success text-white hover:bg-success/90"
+                                            asChild
                                         >
-                                            <RotateCw />
-                                            Обновить
+                                            <a href={`tel:+${mainPhone}`}>
+                                                <Phone data-icon="inline-start" />
+                                                Позвонить
+                                            </a>
                                         </Button>
-                                    </AlertAction>
-                                </Alert>
-                            )}
-
-                            {can.update && options ? (
-                                <OrderEditForm
-                                    key={order.lock_version}
-                                    order={order}
-                                    options={options}
-                                    canAssign={can.assign}
-                                    onEditing={onEditing}
-                                    onProcessing={setSaving}
-                                />
-                            ) : (
-                                <OrderReadOnly order={order} />
-                            )}
-
-                            {previous && (
-                                <FormSection
-                                    title="Предыдущие обращения в салоне"
-                                    actions={
-                                        can.crossShowroom &&
-                                        crossShowroom === undefined && (
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() =>
-                                                    loadSection('crossShowroom')
-                                                }
-                                            >
-                                                <Building2 />
-                                                Обращения в других салонах
-                                            </Button>
-                                        )
-                                    }
-                                >
-                                    <RelatedOrdersTable
-                                        rows={previous}
-                                        emptyMessage="Это первое обращение клиента в салон."
-                                    />
-                                </FormSection>
-                            )}
-
-                            {crossShowroom && (
-                                <FormSection
-                                    title="Обращения в других салонах"
-                                    description="Только салоны из вашей области доступа. Не влияет на счётчик повторов."
-                                >
-                                    <RelatedOrdersTable
-                                        rows={crossShowroom}
-                                        showShowroom
-                                        emptyMessage="В других доступных салонах обращений нет."
-                                    />
-                                </FormSection>
-                            )}
-
-                            {can.history && <CallsSection calls={calls} />}
-                            {can.history && (
-                                <HistorySection history={history} />
-                            )}
+                                    </>
+                                )}
+                                {can.transfer && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => setTransferOpen(true)}
+                                    >
+                                        <Send />
+                                        Передать в другой салон
+                                    </Button>
+                                )}
+                            </div>
                         </div>
 
-                        <aside className="flex min-w-0 flex-col gap-4 border-t border-border/60 p-4 lg:border-t-0 lg:border-l">
-                            {can.transfer && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    className="w-full"
-                                    onClick={() => setTransferOpen(true)}
-                                >
-                                    <Send />
-                                    Передать в другой салон
-                                </Button>
-                            )}
-                            <FormSection title="Основное">
-                                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-                                    <Fact label="Салон">
-                                        {order.showroom.name}
-                                    </Fact>
-                                    <Fact label="Источник">
-                                        {inactive(
-                                            order.source.name,
-                                            order.source.active,
-                                        )}
-                                    </Fact>
-                                    <Fact label="Тип заявки">
-                                        {inactive(
-                                            order.channel.name,
-                                            order.channel.active,
-                                        )}
-                                    </Fact>
-                                    <Fact label="Поступила">
-                                        {formatMoment(order.received_at)}
-                                    </Fact>
-                                    <Fact label="Бизнес-дата">
-                                        {formatBusinessDate(
-                                            order.business_date,
-                                        )}
-                                        <span className="text-xs text-muted-foreground">
-                                            {' '}
-                                            (
-                                            {order.business_day_rule.boundary
-                                                ? `граница ${order.business_day_rule.boundary}`
-                                                : 'календарный день'}
-                                            , {order.business_day_rule.timezone}
-                                            )
-                                        </span>
-                                    </Fact>
-                                    <Fact label="Создал">
-                                        {order.creator ?? '—'}
-                                    </Fact>
-                                    <Fact label="Изменена">
-                                        {formatMoment(order.updated_at)}
-                                    </Fact>
+                        <MissedCallsSection
+                            orderId={order.id}
+                            calls={missedCalls}
+                            canHandle={can.update}
+                        />
+
+                        {outdated && (
+                            <Alert variant="warning">
+                                <TriangleAlert />
+                                <AlertTitle>
+                                    Данные изменились, обновите карточку
+                                </AlertTitle>
+                                <AlertDescription>
+                                    Заявку изменили, пока вы её редактировали.
+                                    Несохранённые правки при обновлении будут
+                                    потеряны.
+                                </AlertDescription>
+                                <AlertAction>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                            router.reload({
+                                                only: SAVED_PROPS,
+                                            })
+                                        }
+                                    >
+                                        <RotateCw />
+                                        Обновить
+                                    </Button>
+                                </AlertAction>
+                            </Alert>
+                        )}
+
+                        {(order.transfer_out || order.transfer_in) && (
+                            <FormSection title="Передача между салонами">
+                                <div className="flex flex-col gap-4">
+                                    {order.transfer_in && (
+                                        <TransferFact
+                                            label="Получено из салона"
+                                            transfer={order.transfer_in}
+                                        />
+                                    )}
+                                    {order.transfer_out && (
+                                        <TransferFact
+                                            label="Передано в салон"
+                                            transfer={order.transfer_out}
+                                        />
+                                    )}
                                 </div>
                             </FormSection>
+                        )}
 
-                            {(order.distribution || can.distribute) && (
-                                <FormSection
-                                    title="Распределение"
-                                    actions={
-                                        can.distribute && (
-                                            <DistributeButton
-                                                orderId={order.id}
-                                                label={
-                                                    order.distribution
-                                                        ?.state === 'pending'
-                                                        ? 'Повторить распределение'
-                                                        : 'Отправить в распределение'
-                                                }
-                                                only={SAVED_PROPS}
-                                            />
-                                        )
-                                    }
-                                >
-                                    {order.distribution ? (
-                                        <Fact label="Состояние">
-                                            {order.distribution.label}
+                        <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
+                            <div className="flex min-w-0 flex-col gap-4">
+                                {can.update && options ? (
+                                    <OrderEditForm
+                                        key={order.lock_version}
+                                        order={order}
+                                        options={options}
+                                        canAssign={can.assign}
+                                        onEditing={onEditing}
+                                        onProcessing={setSaving}
+                                    />
+                                ) : (
+                                    <OrderReadOnly order={order} />
+                                )}
+
+                                {order.site_request && (
+                                    <SiteRequestSection
+                                        request={order.site_request}
+                                    />
+                                )}
+
+                                <CommentsSection
+                                    order={order}
+                                    comments={comments}
+                                    canComment={can.comment}
+                                />
+                                {can.history && (
+                                    <CallsSection calls={calls} />
+                                )}
+                                {can.history && (
+                                    <HistorySection history={history} />
+                                )}
+                            </div>
+
+                            <aside className="flex min-w-0 flex-col gap-4">
+                                <FormSection title="Сведения о заявке">
+                                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                                        <Fact label="Салон">
+                                            {order.showroom.name}
                                         </Fact>
-                                    ) : (
-                                        <p className="text-sm text-muted-foreground">
-                                            Ответственный не назначен. Заявку
-                                            можно передать в распределение по
-                                            графикам операторов.
-                                        </p>
-                                    )}
+                                        <Fact label="Источник">
+                                            {inactive(
+                                                order.source.name,
+                                                order.source.active,
+                                            )}
+                                        </Fact>
+                                        <Fact label="Тип заявки">
+                                            {inactive(
+                                                order.channel.name,
+                                                order.channel.active,
+                                            )}
+                                        </Fact>
+                                        <Fact label="Поступила">
+                                            {formatMoment(order.received_at)}
+                                        </Fact>
+                                        <Fact label="Бизнес-дата">
+                                            {formatBusinessDate(
+                                                order.business_date,
+                                            )}
+                                            <span className="text-xs text-muted-foreground">
+                                                {' '}
+                                                (
+                                                {order.business_day_rule
+                                                    .boundary
+                                                    ? `граница ${order.business_day_rule.boundary}`
+                                                    : 'календарный день'}
+                                                ,{' '}
+                                                {
+                                                    order.business_day_rule
+                                                        .timezone
+                                                }
+                                                )
+                                            </span>
+                                        </Fact>
+                                        <Fact label="Создал">
+                                            {order.creator ?? '—'}
+                                        </Fact>
+                                        <Fact label="Изменена">
+                                            {formatMoment(order.updated_at)}
+                                        </Fact>
+                                    </div>
                                 </FormSection>
-                            )}
 
-                            <CommentsSection
-                                order={order}
-                                comments={comments}
-                                canComment={can.comment}
-                            />
-                        </aside>
+                                {(order.distribution || can.distribute) && (
+                                    <FormSection
+                                        title="Распределение"
+                                        actions={
+                                            can.distribute && (
+                                                <DistributeButton
+                                                    orderId={order.id}
+                                                    label={
+                                                        order.distribution
+                                                            ?.state ===
+                                                        'pending'
+                                                            ? 'Повторить распределение'
+                                                            : 'Отправить в распределение'
+                                                    }
+                                                    only={SAVED_PROPS}
+                                                />
+                                            )
+                                        }
+                                    >
+                                        {order.distribution ? (
+                                            <Fact label="Состояние">
+                                                {order.distribution.label}
+                                            </Fact>
+                                        ) : (
+                                            <p className="text-sm text-muted-foreground">
+                                                Ответственный не назначен.
+                                                Заявку можно передать в
+                                                распределение по графикам
+                                                операторов.
+                                            </p>
+                                        )}
+                                    </FormSection>
+                                )}
+
+                                {previous && (
+                                    <FormSection
+                                        title="Предыдущие обращения в салоне"
+                                        actions={
+                                            can.crossShowroom &&
+                                            crossShowroom === undefined && (
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={() =>
+                                                        loadSection(
+                                                            'crossShowroom',
+                                                        )
+                                                    }
+                                                >
+                                                    <Building2 />
+                                                    Обращения в других салонах
+                                                </Button>
+                                            )
+                                        }
+                                    >
+                                        <RelatedOrdersTable
+                                            rows={previous}
+                                            emptyMessage="Это первое обращение клиента в салон."
+                                        />
+                                    </FormSection>
+                                )}
+
+                                {crossShowroom && (
+                                    <FormSection
+                                        title="Обращения в других салонах"
+                                        description="Только салоны из вашей области доступа. Не влияет на счётчик повторов."
+                                    >
+                                        <RelatedOrdersTable
+                                            rows={crossShowroom}
+                                            showShowroom
+                                            emptyMessage="В других доступных салонах обращений нет."
+                                        />
+                                    </FormSection>
+                                )}
+                            </aside>
+                        </div>
                     </div>
                 </div>
 

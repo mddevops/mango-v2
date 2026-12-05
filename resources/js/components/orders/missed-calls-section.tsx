@@ -3,7 +3,12 @@ import { Check, CheckCheck, PhoneMissed } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { saveFailureMessage } from '@/components/organization/form-alert';
-import { FormSection } from '@/components/organization/form-section';
+import {
+    Alert,
+    AlertAction,
+    AlertDescription,
+    AlertTitle,
+} from '@/components/reui/alert';
 import { Badge } from '@/components/reui/badge';
 import { Button } from '@/components/ui/button';
 import { formatMoment } from '@/lib/order-format';
@@ -32,6 +37,12 @@ export function MissedCallsSection({
         return null;
     }
 
+    const latest = calls[0];
+    const title =
+        calls.length === 1
+            ? '1 пропущенный звонок'
+            : `${calls.length} пропущенных звонка`;
+
     const submit = (ids: number[]) => {
         const fail = () => {
             toast.error(saveFailureMessage);
@@ -59,39 +70,24 @@ export function MissedCallsSection({
     };
 
     return (
-        <FormSection
-            title="Пропущенные звонки"
-            description="Не обработаны. Отметка ставится только вручную."
-            actions={
-                canHandle &&
-                calls.length > 1 && (
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => submit(calls.map((call) => call.id))}
-                    >
-                        <CheckCheck />
-                        Обработать все
-                    </Button>
-                )
-            }
-        >
-            <ul className="flex flex-col gap-2">
-                {calls.map((call) => (
-                    <li
-                        key={call.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                    >
-                        <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                            <PhoneMissed className="size-4 shrink-0 text-destructive" />
+        <Alert variant="destructive" className="items-start">
+            <PhoneMissed />
+            <AlertTitle>
+                {title}. Последний {formatMoment(latest.started_at)}
+            </AlertTitle>
+            <AlertDescription>
+                <ul className="mt-1 flex flex-col gap-1">
+                    {calls.map((call) => (
+                        <li
+                            key={call.id}
+                            className="flex flex-wrap items-center gap-2"
+                        >
                             <span className="tabular-nums">
                                 {formatMoment(call.started_at)}
                             </span>
                             <Badge variant="destructive-light">Пропущен</Badge>
                             {(call.source || call.line) && (
-                                <span className="text-xs text-muted-foreground">
+                                <span className="text-xs">
                                     {[
                                         call.source &&
                                             `источник: ${call.source}`,
@@ -101,22 +97,39 @@ export function MissedCallsSection({
                                         .join(' · ')}
                                 </span>
                             )}
-                        </span>
-                        {canHandle && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => submit([call.id])}
-                            >
-                                <Check />
-                                Отметить обработанным
-                            </Button>
-                        )}
-                    </li>
-                ))}
-            </ul>
-        </FormSection>
+                            {canHandle && calls.length > 1 && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={busy}
+                                    className="h-7 px-2"
+                                    onClick={() => submit([call.id])}
+                                >
+                                    <Check />
+                                    Отметить
+                                </Button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            </AlertDescription>
+            {canHandle && (
+                <AlertAction>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => submit(calls.map((call) => call.id))}
+                    >
+                        {calls.length > 1 ? <CheckCheck /> : <Check />}
+                        {calls.length > 1
+                            ? 'Отметить обработанными'
+                            : 'Отметить обработанным'}
+                    </Button>
+                </AlertAction>
+            )}
+        </Alert>
     );
 }
